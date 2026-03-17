@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API调试页面 V2 - 修复版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #F5F5F5;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .card h2 { color: #333; margin-bottom: 15px; }
+        button {
+            padding: 10px 20px;
+            background: #0052D9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #003BB5; }
+        button.secondary { background: white; color: #0052D9; border: 1px solid #0052D9; }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #F5F5F5;
+            border-radius: 4px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .result pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-size: 12px;
+            color: #333;
+        }
+        .success { color: #00A870; font-weight: bold; }
+        .error { color: #E34D59; font-weight: bold; }
+        .warning { color: #ED7B2F; font-weight: bold; }
+        .info { color: #0052D9; font-weight: bold; }
+        .debug-info {
+            background: #E8F4FF;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h2>🔧 API调试页面 V2 (修复版)</h2>
+            <p class="info">此版本使用XMLHttpRequest避免CORS问题</p>
+            
+            <div class="debug-info">
+                <strong>API地址:</strong> http://nocapi.inner.sdns.ksyun.com/nocapi<br>
+                <strong>Token:</strong> 1577105561a832b4beb6791ab9ee7e8d
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>API接口测试</h2>
+            <button onclick="testProjectList()">获取项目列表</button>
+            <button onclick="testResVerifyLog()">获取资源核查日志</button>
+            <button onclick="showDebugInfo()">显示调试信息</button>
+
+            <div class="result" id="result">
+                <pre>点击上方按钮测试API接口...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+        const ACCESS_TOKEN = '1577105561a832b4beb6791ab9ee7e8d';
+
+        function showResult(html) {
+            document.getElementById('result').innerHTML = html;
+        }
+
+        // 使用XMLHttpRequest测试（避免fetch的CORS问题）
+        function testProjectList() {
+            showResult('<div class="info">正在获取项目列表...</div>');
+            
+            const xhr = new XMLHttpRequest();
+            const url = `${API_BASE}/interface/project_management/query_list_by_page`;
+            
+            xhr.open('POST', url, true);
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.setRequestHeader('Access-Token', ACCESS_TOKEN);
+            
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    try {
+                        const data = JSON.parse(xhr.responseText);
+                        console.log('API响应:', data);
+                        
+                        if (data.code === 0) {
+                            const total = data.data?.total || 0;
+                            const list = data.data?.list || [];
+                            showResult(`
+                                <div class="success">✓ 成功获取项目列表</div>
+                                <div class="info">总计: ${total} 个项目</div>
+                                <pre>${JSON.stringify(data, null, 2)}</pre>
+                            `);
+                        } else {
+                            showResult(`
+                                <div class="error">✗ API返回错误: ${data.msg}</div>
+                                <pre>${JSON.stringify(data, null, 2)}</pre>
+                            `);
+                        }
+                    } catch (e) {
+                        showResult(`
+                            <div class="error">✗ JSON解析失败</div>
+                            <pre>${xhr.responseText}</pre>
+                        `);
+                    }
+                } else {
+                    showResult(`
+                        <div class="error">✗ HTTP错误: ${xhr.status}</div>
+                        <pre>${xhr.responseText}</pre>
+                    `);
+                }
+            };
+            
+            xhr.onerror = function() {
+                showResult(`
+                    <div class="error">✗ 网络请求失败</div>
+                    <div class="warning">可能原因:</div>
+                    <ul>
+                        <li>CORS跨域限制</li>
+                        <li>网络连接问题</li>
+                        <li>服务器未响应</li>
+                    </ul>
+                    <div class="debug-info">
+                        <strong>调试信息:</strong><br>
+                        URL: ${url}<br>
+                        Status: ${xhr.status}<br>
+                        ReadyState: ${xhr.readyState}
+                    </div>
+                `);
+            };
+            
+            xhr.send(JSON.stringify({
+                page: 1,
+                page_size: 5
+            }));
+        }
+
+        function testResVerifyLog() {
+            showResult('<div class="info">正在获取资源核查日志...</div>');
+            
+            const xhr = new XMLHttpRequest();
+            const url = `${API_BASE}/interface/project_management/query_res_verify_log`;
+            
+            xhr.open('GET', url, true);
+            xhr.setRequestHeader('Access-Token', ACCESS_TOKEN);
+            
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    try {
+                        const data = JSON.parse(xhr.responseText);
+                        if (data.code === 0) {
+                            showResult(`
+                                <div class="success">✓ 成功获取资源核查日志</div>
+                                <pre>${JSON.stringify(data, null, 2)}</pre>
+                            `);
+                        } else {
+                            showResult(`
+                                <div class="error">✗ API返回错误: ${data.msg}</div>
+                                <pre>${JSON.stringify(data, null, 2)}</pre>
+                            `);
+                        }
+                    } catch (e) {
+                        showResult(`<div class="error">✗ JSON解析失败</div><pre>${xhr.responseText}</pre>`);
+                    }
+                } else {
+                    showResult(`<div class="error">✗ HTTP错误: ${xhr.status}</div><pre>${xhr.responseText}</pre>`);
+                }
+            };
+            
+            xhr.onerror = function() {
+                showResult(`
+                    <div class="error">✗ 网络请求失败</div>
+                    <div class="warning">请检查网络连接和CORS配置</div>
+                `);
+            };
+            
+            xhr.send();
+        }
+
+        function showDebugInfo() {
+            const curlCmd = `curl -X POST "${API_BASE}/interface/project_management/query_list_by_page" \\
+  -H "Content-Type: application/json" \\
+  -H "Access-Token: ${ACCESS_TOKEN}" \\
+  -d '{"page":1,"page_size":5}'`;
+            
+            const curlDirect = `curl -X POST "http://nocapi.inner.sdns.ksyun.com/nocapi/interface/project_management/query_list_by_page" \\
+  -H "Content-Type: application/json" \\
+  -H "Access-Token: ${ACCESS_TOKEN}" \\
+  -d '{"page":1,"page_size":5}'`;
+            
+            showResult(`
+                <div class="info">调试信息</div>
+                <div class="debug-info">
+                    <strong>浏览器信息:</strong><br>
+                    User Agent: ${navigator.userAgent}<br>
+                    Online: ${navigator.onLine}<br>
+                    <br>
+                    <strong>API配置:</strong><br>
+                    Base URL: ${API_BASE}<br>
+                    Token: ${ACCESS_TOKEN.substring(0, 10)}...<br>
+                    <br>
+                    <strong style="color:#0052D9;">【方式1】通过代理服务器测试（推荐）:</strong><br>
+                    <pre style="background:#f0f0f0;padding:10px;border-radius:4px;margin:5px 0;">${curlCmd}</pre>
+                    <br>
+                    <strong style="color:#ED7B2F;">【方式2】直接访问后端（需配置hosts）:</strong><br>
+                    <pre style="background:#f0f0f0;padding:10px;border-radius:4px;margin:5px 0;">${curlDirect}</pre>
+                    <br>
+                    <strong>hosts配置:</strong><br>
+                    <pre style="background:#f0f0f0;padding:10px;border-radius:4px;margin:5px 0;">10.69.77.238 nocapi.inner.sdns.ksyun.com</pre>
+                </div>
+            `);
+        }
+        
+        // 页面加载时自动显示curl命令
+        window.onload = function() {
+            showDebugInfo();
+        };
+    </script>
+</body>
+</html>

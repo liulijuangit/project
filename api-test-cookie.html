@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API测试页面 - Cookie认证版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #F5F5F5;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .card h2 { color: #333; margin-bottom: 15px; }
+        button {
+            padding: 10px 20px;
+            background: #0052D9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #003BB5; }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #F5F5F5;
+            border-radius: 4px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .result pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-size: 12px;
+            color: #333;
+        }
+        .success { color: #00A870; font-weight: bold; }
+        .error { color: #E34D59; font-weight: bold; }
+        .warning { color: #ED7B2F; font-weight: bold; }
+        .info { color: #0052D9; font-weight: bold; }
+        .token-input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h2>🔧 API测试页面 - Cookie认证版</h2>
+            <p class="info">使用Cookie方式认证，避免Header认证问题</p>
+            
+            <div style="margin: 15px 0;">
+                <label><strong>Access-Token:</strong></label>
+                <input type="text" id="accessToken" class="token-input" 
+                       value="1577105561a832b4beb6791ab9ee7e8d">
+            </div>
+            
+            <button onclick="setCookieAndTest()">设置Cookie并测试</button>
+            <button onclick="clearCookie()">清除Cookie</button>
+            <button onclick="showCurrentCookie()">查看当前Cookie</button>
+        </div>
+
+        <div class="card">
+            <h2>测试结果</h2>
+            <div id="result" class="result">
+                <pre>点击上方按钮开始测试...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://nocapi.inner.sdns.ksyun.com/nocapi';
+        
+        function showResult(html) {
+            document.getElementById('result').innerHTML = html;
+        }
+
+        // 设置Cookie
+        function setCookie(name, value, days) {
+            const expires = new Date();
+            expires.setTime(expires.getTime() + (days * 24 * 60 * 60 * 1000));
+            document.cookie = `${name}=${value};expires=${expires.toUTCString()};path=/`;
+        }
+
+        // 获取Cookie
+        function getCookie(name) {
+            const nameEQ = name + "=";
+            const ca = document.cookie.split(';');
+            for(let i = 0; i < ca.length; i++) {
+                let c = ca[i];
+                while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+                if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+            }
+            return null;
+        }
+
+        //清除Cookie
+        function deleteCookie(name) {
+            document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
+        }
+
+        // 设置Cookie并测试API
+        function setCookieAndTest() {
+            const token = document.getElementById('accessToken').value;
+            if (!token) {
+                showResult(`<div class="error">✗ 请先填写Token</div>`);
+                return;
+            }
+            
+            //设置Cookie
+            setCookie('access_token', token, 7);
+            setCookie('access_token_xxxxxxxx', token, 7); //可能是别的name
+
+            showResult(`<div class="info">正在测试API...</div>`);
+            
+            //测试API
+            fetch(`${API_BASE}/interface/project_management/query_list_by_page`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'include', //包含Cookie
+                body: JSON.stringify({
+                    page: 1,
+                    page_size: 3
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.code === 0) {
+                    showResult(`
+                        <div class="success">✓ API调用成功</div>
+                        <div class="info">返回 ${data.data?.list?.length || 0}条</div>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `);
+                } else {
+                    showResult(`
+                        <div class="error">✗ API返回错误</div>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `);
+                }
+            })
+            .catch(error => {
+                showResult(`
+                    <div class="error">✗ 请求失败</div>
+                    <pre>${error.message}</pre>
+                    <div class="warning">可能原因：CORS限制或Cookie设置失败</div>
+                `);
+            });
+        }
+
+        //清除Cookie
+        function clearCookie() {
+            deleteCookie('access_token');
+            deleteCookie('access_token_xxxxxxxx');
+            showResult(`<div class="info">Cookie已清除</div>`);
+        }
+
+        //显示当前Cookie
+        function showCurrentCookie() {
+            const cookies = document.cookie;
+            showResult(`
+                <div class="info">当前Cookie:</div>
+                <pre>${cookies || '无Cookie'}</pre>
+            `);
+        }
+    </script>
+</body>
+</html>

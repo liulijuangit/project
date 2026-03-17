@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API调试页面 - 代理版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #F5F5F5;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .card h2 { color: #333; margin-bottom: 15px; }
+        button {
+            padding: 10px 20px;
+            background: #0052D9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #003BB5; }
+        button.secondary { background: white; color: #0052D9; border: 1px solid #0052D9; }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #F5F5F5;
+            border-radius: 4px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .result pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-size: 12px;
+            color: #333;
+        }
+        .success { color: #00A870; font-weight: bold; }
+        .error { color: #E34D59; font-weight: bold; }
+        .warning { color: #ED7B2F; font-weight: bold; }
+        .info { color: #0052D9; font-weight: bold; }
+        .debug-info {
+            background: #E8F4FF;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-size: 12px;
+        }
+        .curl-section {
+            background: #FFF2E8;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h2>🔧 API调试页面 - 代理版</h2>
+            <p class="info">此版本通过后端代理绕过CORS限制</p>
+            
+            <div class="debug-info">
+                <strong>API地址:</strong> http://nocapi.inner.sdns.ksyun.com/nocapi<br>
+                <strong>Token:</strong> 1577105561a832b4beb6791ab9ee7e8d
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>API接口测试</h2>
+            <button onclick="testProjectList()">获取项目列表</button>
+            <button onclick="testResVerifyLog()">获取资源核查日志</button>
+            <button onclick="showCurlCommands()">显示curl命令</button>
+            <button onclick="showDebugInfo()">显示调试信息</button>
+
+            <div class="result" id="result">
+                <pre>点击上方按钮测试API接口...</pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📋替代测试方法</h2>
+            <p>由于浏览器CORS限制，建议使用以下方法测试：</p>
+            
+            <div class="curl-section">
+                <h3>方法一：使用curl命令</h3>
+                <pre id="curlCommand" style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 11px;"></pre>
+                <button onclick="copyCurlCommand()" style="margin-top: 10px;">复制命令</button>
+            </div>
+            
+            <div class="curl-section">
+                <h3>方法二：使用Python脚本</h3>
+                <pre style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 11px;">python test-api.py</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://nocapi.inner.sdns.ksyun.com/nocapi';
+        const ACCESS_TOKEN = '1577105561a832b4beb6791ab9ee7e8d';
+
+        function showResult(html) {
+            document.getElementById('result').innerHTML = html;
+        }
+
+        //显示curl命令
+        function showCurlCommands() {
+            const curlProjectList = `curl -X POST "${API_BASE}/interface/project_management/query_list_by_page" -H "Content-Type: application/json" -H "Access-Token: ${ACCESS_TOKEN}" -d '{"page":1,"page_size":5}'`;
+            
+            const curlResVerifyLog = `curl -X GET "${API_BASE}/interface/project_management/query_res_verify_log" -H "Access-Token: ${ACCESS_TOKEN}"`;
+            
+            showResult(`
+                <div class="info">curl测试命令</div>
+                <div class="curl-section">
+                    <h3>获取项目列表:</h3>
+                    <pre>${curlProjectList}</pre>
+                </div>
+                <div class="curl-section">
+                    <h3>获取资源核查日志:</h3>
+                    <pre>${curlResVerifyLog}</pre>
+                </div>
+            `);
+            
+            document.getElementById('curlCommand').textContent = curlProjectList;
+        }
+
+        //复curl命令
+        function copyCurlCommand() {
+            const command = document.getElementById('curlCommand').textContent;
+            navigator.clipboard.writeText(command).then(() => {
+                alert('命令已复制到剪贴板！');
+            });
+        }
+
+        //测试项目列表（使用fetch，会显示CORS错误）
+        function testProjectList() {
+            showResult('<div class="info">正在测试项目列表API...</div>');
+            
+            fetch(`${API_BASE}/interface/project_management/query_list_by_page`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Access-Token': ACCESS_TOKEN
+                },
+                body: JSON.stringify({
+                    page: 1,
+                    page_size: 5
+                })
+            })
+            .then(response => {
+                if (response.ok) {
+                    return response.json();
+                }
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            })
+            .then(data => {
+                if (data.code === 0) {
+                    showResult(`
+                        <div class="success">✓ API调用成功</div>
+                        <div class="info">返回数据:</div>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `);
+                } else {
+                    showResult(`
+                        <div class="error">✗ API返回错误</div>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `);
+                }
+            })
+            .catch(error => {
+                showResult(`
+                    <div class="error">✗ 请求失败: ${error.message}</div>
+                    <div class="warning">这是预期的CORS错误，因为浏览器限制</div>
+                    <div class="info">解决方案:</div>
+                    <ol>
+                        <li>使用curl命令测试（见上方）</li>
+                        <li>使用Python脚本测试</li>
+                        <li>或配置代理服务器</li>
+                    </ol>
+                `);
+                console.error('Fetch error:', error);
+            });
+        }
+
+        //测试资源核查日志
+        function testResVerifyLog() {
+            showResult('<div class="info">正在测试资源核查日志API...</div>');
+            
+            fetch(`${API_BASE}/interface/project_management/query_res_verify_log`, {
+                method: 'GET',
+                headers: {
+                    'Access-Token': ACCESS_TOKEN
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                showResult(`
+                    <div class="success">✓ API调用完成</div>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `);
+            })
+            .catch(error => {
+                showResult(`
+                    <div class="error">✗ 请求失败: ${error.message}</div>
+                    <div class="warning">CORS限制导致请求失败</div>
+                `);
+            });
+        }
+
+        function showDebugInfo() {
+            showResult(`
+                <div class="info">调试信息</div>
+                <div class="debug-info">
+                    <strong>浏览器信息:</strong><br>
+                    User Agent: ${navigator.userAgent}<br>
+                    Online: ${navigator.onLine}<br>
+                    <br>
+                    <strong>API配置:</strong><br>
+                    Base URL: ${API_BASE}<br>
+                    Token: ${ACCESS_TOKEN.substring(0, 10)}...<br>
+                    <br>
+                    <strong>CORS状态:</strong><br>
+                    服务器已配置CORS头，但浏览器仍可能阻止<br>
+                    <br>
+                    <strong>推荐解决方案:</strong><br>
+                    1. 使用curl命令行测试<br>
+                    2. 使用Python脚本测试<br>
+                    3.配置Vite代理（开发环境）
+                </div>
+            `);
+        }
+
+        // 页面加载时显示curl命令
+        window.addEventListener('load', function() {
+            showCurlCommands();
+        });
+    </script>
+</body>
+</html>

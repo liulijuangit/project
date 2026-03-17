@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目看板调试页面</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card { background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        h1 { color: #333; }
+        button { padding: 10px 20px; background: #0052D9; color: white; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px; }
+        button:hover { background: #003BB5; }
+        .result { margin-top: 15px; padding: 15px; background: #f0f0f0; border-radius: 4px; max-height: 400px; overflow-y: auto; }
+        pre { white-space: pre-wrap; word-wrap: break-word; font-size: 12px; }
+        .success { color: #00A870; }
+        .error { color: #E34D59; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background: #f5f5f5; font-weight: bold; }
+        tr:hover { background: #f9f9f9; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>项目看板调试页面</h1>
+            <p>此页面用于调试API连接和数据展示</p>
+            <button onclick="loadData()">加载项目数据</button>
+            <button onclick="clearToken()">清除Token</button>
+            <div id="status" class="result">点击"加载项目数据"按钮开始...</div>
+        </div>
+        
+        <div class="card">
+            <h2>项目列表</h2>
+            <div id="tableContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+        const ACCESS_TOKEN = '1577105561a832b4beb6791ab9ee7e8d';
+        
+        function updateStatus(html) {
+            document.getElementById('status').innerHTML = html;
+        }
+        
+        function clearToken() {
+            localStorage.removeItem('nocapi_token');
+            updateStatus('<span class="success">Token已清除，请重新加载</span>');
+        }
+        
+        async function loadData() {
+            updateStatus('<span>正在加载数据...</span>');
+            
+            // 检查Token
+            let token = localStorage.getItem('nocapi_token');
+            if (!token) {
+                localStorage.setItem('nocapi_token', ACCESS_TOKEN);
+                token = ACCESS_TOKEN;
+                updateStatus('<span class="success">Token已自动配置</span>');
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/interface/project_management/query_list_by_page`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Access-Token': token
+                    },
+                    body: JSON.stringify({ page: 1, page_size: 100 })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP错误: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                if (data.code === 0) {
+                    const projects = data.data || [];
+                    updateStatus(`<span class="success">✓ 成功加载 ${projects.length} 个项目</span>`);
+                    renderTable(projects);
+                } else {
+                    updateStatus(`<span class="error">✗ API错误: ${data.msg}</span>`);
+                }
+            } catch (error) {
+                updateStatus(`<span class="error">✗ 请求失败: ${error.message}</span>`);
+                console.error(error);
+            }
+        }
+        
+        function renderTable(projects) {
+            if (projects.length === 0) {
+                document.getElementById('tableContainer').innerHTML = '<p>暂无数据</p>';
+                return;
+            }
+            
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>项目ID</th>
+                            <th>操作人</th>
+                            <th>操作类型</th>
+                            <th>操作详情</th>
+                            <th>操作时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${projects.map(p => `
+                            <tr>
+                                <td>${p.Id}</td>
+                                <td>${p.ProjectId || '-'}</td>
+                                <td>${p.OperatorName || '-'}</td>
+                                <td>${p.OperationType || '-'}</td>
+                                <td>${p.OperationDetail || '-'}</td>
+                                <td>${p.CreateTime ? new Date(p.CreateTime).toLocaleString() : '-'}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            document.getElementById('tableContainer').innerHTML = html;
+        }
+        
+        // 页面加载时自动加载数据
+        window.onload = loadData;
+    </script>
+</body>
+</html>

@@ -1,0 +1,1222 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目时效数据统计看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #F5F5F5;
+            padding: 20px;
+            font-size: 14px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        /* 页面标题 */
+        .header { margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+        .header-icon { font-size: 24px; }
+        .header-text h1 { color: #333; font-size: 20px; font-weight: 600; }
+        .header-text p { color: #999; font-size: 13px; margin-top: 4px; }
+        
+        /* 卡片通用样式 */
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+        
+        /* 筛选条件区域 */
+        .filter-row {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+        .filter-item { display: flex; flex-direction: column; gap: 6px; }
+        .filter-item label { color: #666; font-size: 13px; }
+        .filter-item select, .filter-item input[type="date"] {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            min-width: 140px;
+            background: white;
+        }
+        .date-range { display: flex; align-items: center; gap: 8px; }
+        .date-range span { color: #999; }
+        .filter-buttons { display: flex; gap: 8px; margin-left: auto; }
+        .btn {
+            padding: 8px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #0052D9; color: white; }
+        .btn-primary:hover { background: #0045b8; }
+        .btn-default { background: #f0f0f0; color: #333; }
+        .btn-default:hover { background: #e0e0e0; }
+        .btn-success { background: #00a870; color: white; }
+        .btn-success:hover { background: #009060; }
+        
+        /* 统计卡片区域 */
+        .stats-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 8px;
+            padding: 16px 24px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+        .stat-card .label { color: #666; font-size: 13px; margin-bottom: 8px; }
+        .stat-card .value { color: #0052D9; font-size: 40px; font-weight: 600; }
+        .stat-card .sub-text { color: #999; font-size: 12px; margin-top: 4px; }
+        
+        /* 状态统计横向展示 */
+        .status-stats {
+            display: flex;
+            align-items: baseline;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+        .status-item { display: flex; align-items: baseline; gap: 2px; }
+        .status-item .num { font-size: 28px; font-weight: 600; }
+        .status-item .num.blue { color: #0052D9; }
+        .status-item .num.green { color: #00a870; }
+        .status-item .num.orange { color: #fa8c16; }
+        .status-item .num.gray { color: #999; }
+        .status-item .num.red { color: #f5222d; }
+        .status-item .text { color: #666; font-size: 14px; }
+        
+        /* 平均耗时卡片 */
+        .avg-card .value { font-size: 32px; }
+        .avg-card .help-icon {
+            display: inline-flex;
+            width: 16px;
+            height: 16px;
+            background: #e8e8e8;
+            border-radius: 50%;
+            font-size: 12px;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+            margin-left: 4px;
+            cursor: help;
+            position: relative;
+        }
+        .avg-card .help-icon:hover .tooltip {
+            display: block;
+        }
+        .avg-card .tooltip {
+            display: none;
+            position: absolute;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: #fff;
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 12px;
+            line-height: 1.6;
+            white-space: nowrap;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .avg-card .tooltip::before {
+            content: '';
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-bottom: 6px solid #333;
+        }
+        
+        /* Tab 切换 */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e8e8e8;
+            margin-bottom: 20px;
+        }
+        .tab {
+            padding: 12px 20px;
+            cursor: pointer;
+            color: #666;
+            font-size: 14px;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        .tab:hover { color: #0052D9; }
+        .tab.active { color: #0052D9; border-bottom-color: #0052D9; font-weight: 500; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* 核查阶段总览布局 */
+        .phase-overview {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 24px;
+        }
+        .phase-chart-section h3 { font-size: 14px; color: #333; margin-bottom: 16px; font-weight: 500; }
+        .phase-chart-container { 
+            width: 200px; 
+            height: 200px; 
+            margin: 0 auto 16px;
+        }
+        .phase-legend {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 0 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #666;
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        
+        /* 阶段详细区域 */
+        .phase-detail-section h3 { font-size: 14px; color: #333; margin-bottom: 16px; font-weight: 500; }
+        .phase-filters {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .phase-filter-item { display: flex; align-items: center; gap: 8px; }
+        .phase-filter-item label { color: #666; font-size: 13px; white-space: nowrap; }
+        .phase-filter-item select {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+            min-width: 120px;
+        }
+        .phase-pagination {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+        }
+        .page-btn {
+            padding: 4px 12px;
+            border: 1px solid #ddd;
+            background: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .page-btn:hover { background: #f5f5f5; }
+        .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .page-info { color: #666; font-size: 13px; }
+        
+        /* 表格样式 */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .data-table th {
+            text-align: left;
+            padding: 12px 8px;
+            color: #666;
+            font-weight: 500;
+            border-bottom: 1px solid #e8e8e8;
+            white-space: nowrap;
+        }
+        .data-table td {
+            padding: 12px 8px;
+            color: #333;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .data-table tr:hover { background: #fafafa; }
+        .clickable { color: #0052D9; cursor: pointer; text-decoration: underline; }
+        .clickable:hover { color: #0040a0; }
+        
+        /* 状态标签 */
+        .status-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .status-tag.blue { background: #e6f7ff; color: #0052D9; border: 1px solid #91d5ff; }
+        .status-tag.green { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
+        .status-tag.orange { background: #fff7e6; color: #fa8c16; border: 1px solid #ffd591; }
+        .status-tag.purple { background: #f9f0ff; color: #722ed1; border: 1px solid #d3adf7; }
+        .status-tag.red { background: #fff2f0; color: #f5222d; border: 1px solid #ffccc7; }
+        
+        /* 资源核查时效区域 */
+        .res-verify-section {
+            margin-top: 24px;
+        }
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 15px;
+            font-weight: 500;
+            color: #333;
+        }
+        .section-title .icon { font-size: 18px; }
+        .export-btn {
+            padding: 6px 16px;
+            background: #00a870;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .export-btn:hover { background: #009060; }
+        
+        /* 可排序表头 */
+        .sortable { cursor: pointer; user-select: none; }
+        .sortable:hover { color: #0052D9; }
+        .sortable::after { content: '↓'; margin-left: 4px; color: #ccc; }
+        .sortable.asc::after { content: '↑'; color: #0052D9; }
+        .sortable.desc::after { content: '↓'; color: #0052D9; }
+        
+        /* 底部分页 */
+        .table-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid #f0f0f0;
+        }
+        .total-info { color: #666; font-size: 13px; }
+        .pagination {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* 弹窗 */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: white;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 70vh;
+            overflow: hidden;
+        }
+        .modal-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #e8e8e8;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-header h3 { font-size: 16px; font-weight: 500; }
+        .modal-close {
+            width: 24px; height: 24px;
+            border: none; background: none;
+            font-size: 18px; cursor: pointer; color: #999;
+        }
+        .modal-close:hover { color: #333; }
+        .modal-body { padding: 20px; overflow-y: auto; max-height: 50vh; }
+        
+        /* 加载和错误 */
+        .loading {
+            text-align: center;
+            padding: 60px;
+            color: #666;
+        }
+        .loading::before {
+            content: '';
+            display: block;
+            width: 32px; height: 32px;
+            border: 3px solid #e8e8e8;
+            border-top-color: #0052D9;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 16px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .error-msg {
+            background: #fff2f0;
+            border: 1px solid #ffccc7;
+            color: #f5222d;
+            padding: 12px 16px;
+            border-radius: 4px;
+            margin-bottom: 16px;
+        }
+        
+        /* 进行中状态文字 */
+        .in-progress { color: #fa8c16; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 页面标题 -->
+        <div class="header">
+            <span class="header-icon">📊</span>
+            <div class="header-text">
+                <h1>项目时效数据统计看板</h1>
+                <p>生产环境 - 实时监控项目状态和资源交付情况</p>
+            </div>
+        </div>
+        
+        <!-- 错误信息 -->
+        <div id="errorContainer"></div>
+        
+        <!-- 隐藏的时间筛选（保留默认值用于数据加载） -->
+        <input type="hidden" id="startDate" value="2025-01-01">
+        <input type="hidden" id="endDate">
+        <select id="customerFilter" style="display:none;"><option value="">全部</option></select>
+        <select id="dataCenterFilter" style="display:none;"><option value="">全部</option></select>
+        <select id="statusFilter" style="display:none;"><option value="">全部</option></select>
+        
+        <!-- 加载中 -->
+        <div id="loading" class="loading">数据加载中...</div>
+        
+        <!-- 主内容 -->
+        <div id="mainContent" style="display: none;">
+            <!-- 统计卡片 -->
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="label">项目总数</div>
+                    <div class="value" id="totalCount">0</div>
+                </div>
+                <div class="stat-card" style="flex: 1;">
+                    <div class="label">项目交付状态统计</div>
+                    <div class="status-stats" id="statusStats"></div>
+                </div>
+                <div class="stat-card avg-card">
+                    <div class="label">规划核查平均耗时 <span class="help-icon">?<div class="tooltip">参与统计：规划输出阶段的项目个数<br>总耗时：规划输出阶段的总耗时<br>平均耗时 = 总耗时 / 项目个数</div></span></div>
+                    <div class="value" id="avgPlanTime">0</div>
+                    <div class="sub-text" id="avgPlanSub">小时/项目 · 0个项目</div>
+                </div>
+                <div class="stat-card avg-card">
+                    <div class="label">库存核查平均耗时 <span class="help-icon">?<div class="tooltip">参与统计：库存核查阶段的项目个数<br>总耗时：库存核查阶段的总耗时<br>平均耗时 = 总耗时 / 项目个数</div></span></div>
+                    <div class="value" id="avgInventoryTime">0</div>
+                    <div class="sub-text" id="avgInventorySub">小时/项目 · 0个项目</div>
+                </div>
+            </div>
+            
+            <!-- Tab 区域 -->
+            <div class="card">
+                <div class="tabs">
+                    <div class="tab active">核查阶段总览</div>
+                </div>
+                
+                <!-- 核查阶段总览 -->
+                <div id="overviewTab" class="tab-content active">
+                    <div class="phase-overview">
+                        <!-- 左侧饼图 -->
+                        <div class="phase-chart-section">
+                            <h3>项目核查阶段分布</h3>
+                            <div class="phase-chart-container">
+                                <canvas id="phaseChart"></canvas>
+                            </div>
+                            <div class="phase-legend" id="phaseLegend"></div>
+                        </div>
+                        
+                        <!-- 右侧阶段详细 -->
+                        <div class="phase-detail-section">
+                            <h3>阶段详细</h3>
+                            <div class="phase-filters">
+                                <div class="phase-filter-item">
+                                    <select id="phaseFilter" onchange="filterPhaseDetail()">
+                                        <option value="">全部阶段</option>
+                                    </select>
+                                </div>
+                                <div class="phase-filter-item">
+                                    <label>项目名称：</label>
+                                    <select id="projectFilter" onchange="filterPhaseDetail()">
+                                        <option value="">全部项目</option>
+                                    </select>
+                                </div>
+                                <div class="phase-filter-item">
+                                    <label>项目经理：</label>
+                                    <select id="creatorFilter" onchange="filterPhaseDetail()">
+                                        <option value="">全部</option>
+                                    </select>
+                                </div>
+                                <div class="phase-pagination">
+                                    <button class="page-btn" onclick="phasePageChange(-1)">上一页</button>
+                                    <span class="page-info" id="phasePageInfo">1/1</span>
+                                    <button class="page-btn" onclick="phasePageChange(1)">下一页</button>
+                                </div>
+                            </div>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>项目名称</th>
+                                        <th>项目经理</th>
+                                        <th>核查开始时间</th>
+                                        <th>核查阶段</th>
+                                        <th>核查总资源</th>
+                                        <th>进行中</th>
+                                        <th>已完成</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="phaseDetailBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 资源核查时效 -->
+            <div class="card res-verify-section">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span class="icon">📋</span>
+                        <span>资源核查时效</span>
+                    </div>
+                    <button class="export-btn" onclick="exportResVerify()">📥 导出 Excel</button>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>项目名称</th>
+                            <th>项目经理</th>
+                            <th>项目状态</th>
+                            <th>核查发起时间</th>
+                            <th class="sortable desc" onclick="sortResVerify('planMinutes')">规划耗时</th>
+                            <th class="sortable" onclick="sortResVerify('inventoryMinutes')">库存耗时</th>
+                            <th class="sortable" onclick="sortResVerify('totalMinutes')">规划+库存总耗时</th>
+                            <th>规划驳回次数</th>
+                            <th>库存驳回次数</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resVerifyBody"></tbody>
+                </table>
+                <div class="table-footer">
+                    <span class="total-info" id="resVerifyTotal">共 0 条数据，第 1 / 1 页</span>
+                    <div class="pagination">
+                        <button class="page-btn" onclick="resVerifyPageChange('first')">首页</button>
+                        <button class="page-btn" onclick="resVerifyPageChange(-1)">上一页</button>
+                        <button class="page-btn" onclick="resVerifyPageChange(1)">下一页</button>
+                        <button class="page-btn" onclick="resVerifyPageChange('last')">末页</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 弹窗 -->
+    <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3 id="modalTitle">详情</h3>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // API配置
+        const API_BASE = '/api';
+        const ACCESS_TOKEN = '1577105561a832b4beb6791ab9ee7e8d';
+        
+        // 全局数据
+        let allProjects = [];
+        let verifyTimeData = [];
+        let phaseDetailData = [];
+        let resVerifyData = [];
+        let apiTotal = 0;
+        let projectStatusStat = []; // 项目状态统计
+        
+        // 分页配置
+        let phasePage = 1, phasePageSize = 6, phaseTotalPages = 1;
+        let resVerifyPage = 1, resVerifyPageSize = 10, resVerifyTotalPages = 1;
+        let resVerifySortField = 'planMinutes', resVerifySortDir = 'desc';
+        let selectedPhase = ''; // 当前选中的阶段（饼图联动）
+        
+        // 图表实例
+        let phaseChart = null;
+        
+        // 资源类型映射
+        const resTypeNameMap = {
+            'basic_network': '基础网络', 'safety': '安全', 'basic_network_cable': '基础网线',
+            'server': '服务器', 'bandwidth': '带宽', 'rack': '机柜', 'ip': 'IP地址',
+            'power': '电力', 'cooling': '制冷', 'storage': '存储'
+        };
+        
+        // 阶段颜色映射（饼图和表格保持一致）
+        const phaseColors = {
+            // 中文名称
+            '项目组确认阶段': '#0052D9', // 蓝色
+            '项目组确认': '#0052D9',
+            '库存核查阶段': '#00a870', // 绿色
+            '库存核查': '#00a870',
+            '规划输出阶段': '#fa8c16', // 橘色
+            '规划输出': '#fa8c16',
+            // 英文名称
+            'project_team_confirm': '#0052D9', // 蓝色
+            'inventory_verify': '#00a870', // 绿色
+            'requester_verify': '#fa8c16', // 橘色
+            // 其他状态
+            '已完成': '#722ed1',
+            '未开始': '#d9d9d9'
+        };
+        
+        // 状态颜色映射（用于表格标签CSS类）
+        const statusColorMap = {
+            '项目组确认阶段': 'blue',
+            '项目组确认': 'blue',
+            'project_team_confirm': 'blue',
+            '库存核查阶段': 'green',
+            '库存核查': 'green',
+            'inventory_verify': 'green',
+            '规划输出阶段': 'orange',
+            '规划输出': 'orange',
+            'requester_verify': 'orange',
+            '已交付': 'blue',
+            '交付中': 'green',
+            '未开始': 'orange',
+            '取消': 'gray',
+            '挂起': 'red'
+        };
+        
+        // 初始化
+        window.onload = function() {
+            document.getElementById('startDate').value = '2025-01-01';
+            document.getElementById('endDate').value = new Date().toISOString().split('T')[0];
+            loadData();
+        };
+        
+        // 加载数据
+        async function loadData() {
+            showLoading(true);
+            hideError();
+            
+            try {
+                // 获取项目统计数据
+                await loadProjectStat();
+                
+                // 获取项目列表（用于其他功能）
+                const projectRes = await axios.post(`${API_BASE}/interface/project_management/query_list_by_page`, {
+                    page: 1, page_size: 500
+                }, {
+                    headers: { 'Content-Type': 'application/json', 'Access-Token': ACCESS_TOKEN },
+                    timeout: 30000
+                });
+                
+                console.log('项目列表API响应:', projectRes.data);
+                
+                if (projectRes.data?.code === 0) {
+                    const apiData = projectRes.data.data;
+                    if (apiData && apiData.list && Array.isArray(apiData.list)) {
+                        allProjects = apiData.list.map(item => {
+                            const info = item.project_info || item;
+                            return {
+                                id: info.id,
+                                projectName: info.name || `项目-${info.id}`,
+                                creator: info.creator || '',
+                                statusName: info.status_name || '未开始',
+                                startTime: info.start_time,
+                                customerName: info.customer_name || '',
+                                idcName: info.idc_name || ''
+                            };
+                        });
+                        
+                        console.log('解析项目数量:', allProjects.length);
+                    }
+                }
+                
+                // 获取核查时效数据
+                await loadVerifyTimeData();
+                
+                // 应用筛选并更新界面
+                applyFilters();
+                
+                showMainContent();
+                showLoading(false);
+                
+            } catch (error) {
+                console.error('API请求失败:', error);
+                showError('无法连接到API服务器: ' + error.message);
+                showLoading(false);
+                showMainContent();
+            }
+        }
+        
+        // 加载项目统计数据
+        async function loadProjectStat() {
+            try {
+                const response = await axios.get(`${API_BASE}/interface/project_management/query_project_stat`, {
+                    headers: { 'Content-Type': 'application/json', 'Access-Token': ACCESS_TOKEN },
+                    timeout: 30000
+                });
+                
+                console.log('项目统计API响应:', response.data);
+                
+                if (response.data?.code === 0 && response.data.data?.project_status_stat) {
+                    projectStatusStat = response.data.data.project_status_stat;
+                    // 计算项目总数
+                    apiTotal = projectStatusStat.reduce((sum, item) => sum + (item.number || 0), 0);
+                    console.log('项目统计:', projectStatusStat, '总数:', apiTotal);
+                }
+            } catch (error) {
+                console.error('获取项目统计数据失败:', error);
+            }
+        }
+        
+        // 加载核查时效数据
+        async function loadVerifyTimeData() {
+            try {
+                // GET 请求，无参数
+                const response = await axios.get(`${API_BASE}/interface/project_management/query_project_verify_time`, {
+                    headers: { 'Content-Type': 'application/json', 'Access-Token': ACCESS_TOKEN },
+                    timeout: 30000
+                });
+                
+                console.log('核查时效API响应:', response.data);
+                
+                if (response.data?.code === 0 && response.data.data) {
+                    const data = response.data.data;
+                    verifyTimeData = Array.isArray(data) ? data : (data.list || []);
+                    console.log('解析核查时效数量:', verifyTimeData.length);
+                }
+            } catch (error) {
+                console.error('获取核查时效数据失败:', error);
+            }
+        }
+        
+        // 更新筛选选项
+        function updateFilterOptions() {
+            const customers = [...new Set(allProjects.map(p => p.customerName).filter(Boolean))];
+            const dataCenters = [...new Set(allProjects.map(p => p.idcName).filter(Boolean))];
+            const statuses = [...new Set(allProjects.map(p => p.statusName).filter(Boolean))];
+            
+            updateSelectOptions('customerFilter', customers);
+            updateSelectOptions('dataCenterFilter', dataCenters);
+            updateSelectOptions('statusFilter', statuses);
+        }
+        
+        function updateSelectOptions(selectId, options) {
+            const select = document.getElementById(selectId);
+            const currentValue = select.value;
+            select.innerHTML = '<option value="">全部</option>' + 
+                options.map(opt => `<option value="${opt}">${opt}</option>`).join('');
+            select.value = currentValue;
+        }
+        
+        // 应用筛选
+        function applyFilters() {
+            // 处理核查时效数据（不再进行时间筛选，显示全量数据）
+            phaseDetailData = verifyTimeData.map(item => {
+                const project = allProjects.find(p => p.projectName === item.project_name) || {};
+                return {
+                    projectId: project.id || item.project_id,
+                    projectName: item.project_name || project.projectName || '未知项目',
+                    creator: item.creator || project.creator || '',
+                    customer: item.customer || '',
+                    startTime: item.start_time, // 核查发起时间
+                    createTime: item.create_time, // 项目创建时间
+                    verifyStage: item.verify_stage || '未开始', // 核查阶段
+                    verifyStatus: item.verify_status || '', // 核查状态
+                    needVerifyList: item.need_verify_res_list || [], // 进行中资源
+                    completedVerifyList: item.completed_verify_res_list || [], // 已完成资源
+                    // 时间字段（分钟）
+                    planMinutes: item.requester_verify_time || 0, // 规划输出时间
+                    inventoryMinutes: item.inventory_verify_time || 0, // 库存核查时间
+                    totalMinutes: item.total_time || 0, // 总时长
+                    // 驳回次数
+                    planRejectCount: item.RequesterVerifyRejectCnt || 0,
+                    inventoryRejectCount: item.InventoryVerifyRejectCnt || 0
+                };
+            });
+            
+            resVerifyData = [...phaseDetailData];
+            
+            console.log('处理后的阶段详细数据:', phaseDetailData.length, phaseDetailData.slice(0, 2));
+            
+            // 更新阶段筛选选项
+            updatePhaseFilterOptions();
+            
+            // 更新统计和表格
+            updateStatistics();
+            updatePhaseChart();
+            updatePhaseDetail();
+            updateResVerifyTable();
+        }
+        
+        // 更新阶段筛选选项
+        function updatePhaseFilterOptions() {
+            const phases = [...new Set(phaseDetailData.map(p => p.verifyStage).filter(Boolean))];
+            const projects = [...new Set(phaseDetailData.map(p => p.projectName).filter(Boolean))];
+            const creators = [...new Set(phaseDetailData.map(p => p.creator).filter(Boolean))];
+            
+            updateSelectOptions('phaseFilter', phases);
+            updateSelectOptions('projectFilter', projects);
+            updateSelectOptions('creatorFilter', creators);
+        }
+        
+        // 更新统计数据
+        function updateStatistics() {
+            document.getElementById('totalCount').textContent = apiTotal;
+            
+            // 状态统计 - 使用 query_project_stat 接口数据
+            const statusOrder = ['已交付', '交付中', '未开始', '取消', '挂起'];
+            const colorClasses = { '已交付': 'blue', '交付中': 'green', '未开始': 'orange', '取消': 'gray', '挂起': 'red' };
+            
+            let statsHtml = '';
+            
+            // 按指定顺序显示状态
+            statusOrder.forEach(status => {
+                const statItem = projectStatusStat.find(s => s.status_name === status);
+                if (statItem && statItem.number > 0) {
+                    statsHtml += `<div class="status-item">
+                        <span class="num ${colorClasses[status] || 'gray'}">${statItem.number}</span>
+                        <span class="text">${status}</span>
+                    </div>`;
+                }
+            });
+            
+            // 显示其他未在列表中的状态
+            projectStatusStat.forEach(item => {
+                if (!statusOrder.includes(item.status_name) && item.number > 0) {
+                    statsHtml += `<div class="status-item">
+                        <span class="num gray">${item.number}</span>
+                        <span class="text">${item.status_name}</span>
+                    </div>`;
+                }
+            });
+            
+            document.getElementById('statusStats').innerHTML = statsHtml;
+            
+            // 平均耗时计算 - 按阶段统计
+            // 规划输出阶段的项目（verify_stage 包含"规划"或为 requester_verify）
+            const planProjects = phaseDetailData.filter(p => {
+                const stage = (p.verifyStage || '').toLowerCase();
+                return stage.includes('规划') || stage.includes('requester');
+            });
+            // 库存核查阶段的项目（verify_stage 包含"库存"或为 inventory_verify）
+            const inventoryProjects = phaseDetailData.filter(p => {
+                const stage = (p.verifyStage || '').toLowerCase();
+                return stage.includes('库存') || stage.includes('inventory');
+            });
+            
+            // 规划核查：总耗时（分钟）/ 项目数 = 平均耗时，转换为小时
+            const planTotalMinutes = planProjects.reduce((sum, p) => sum + (p.planMinutes || 0), 0);
+            const avgPlan = planProjects.length > 0 ? (planTotalMinutes / planProjects.length / 60).toFixed(1) : '0';
+            
+            // 库存核查：总耗时（分钟）/ 项目数 = 平均耗时，转换为小时
+            const inventoryTotalMinutes = inventoryProjects.reduce((sum, p) => sum + (p.inventoryMinutes || 0), 0);
+            const avgInventory = inventoryProjects.length > 0 ? (inventoryTotalMinutes / inventoryProjects.length / 60).toFixed(1) : '0';
+            
+            document.getElementById('avgPlanTime').textContent = avgPlan;
+            document.getElementById('avgPlanSub').textContent = `小时/项目 · ${planProjects.length}个项目`;
+            document.getElementById('avgInventoryTime').textContent = avgInventory;
+            document.getElementById('avgInventorySub').textContent = `小时/项目 · ${inventoryProjects.length}个项目`;
+        }
+        
+        // 更新阶段分布图
+        function updatePhaseChart() {
+            const phaseCounts = {};
+            phaseDetailData.forEach(item => {
+                const phase = item.verifyStage || '未开始';
+                phaseCounts[phase] = (phaseCounts[phase] || 0) + 1;
+            });
+            
+            const labels = Object.keys(phaseCounts);
+            const data = Object.values(phaseCounts);
+            const colors = labels.map(l => phaseColors[l] || '#999');
+            
+            const ctx = document.getElementById('phaseChart');
+            if (ctx) {
+                if (phaseChart) phaseChart.destroy();
+                phaseChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{ data: data, backgroundColor: colors, borderWidth: 0 }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '60%',
+                        plugins: { legend: { display: false } },
+                        onClick: (event, elements) => {
+                            if (elements.length > 0) {
+                                const index = elements[0].index;
+                                const clickedPhase = labels[index];
+                                // 切换选中状态
+                                if (selectedPhase === clickedPhase) {
+                                    selectedPhase = ''; // 取消选中
+                                } else {
+                                    selectedPhase = clickedPhase;
+                                }
+                                // 更新阶段筛选下拉框
+                                document.getElementById('phaseFilter').value = selectedPhase;
+                                // 更新图例高亮
+                                updatePhaseLegend(labels, data, colors);
+                                // 刷新阶段详细表格
+                                phasePage = 1;
+                                updatePhaseDetail();
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // 更新图例
+            updatePhaseLegend(labels, data, colors);
+        }
+        
+        // 更新阶段图例
+        function updatePhaseLegend(labels, data, colors) {
+            let legendHtml = '';
+            labels.forEach((label, i) => {
+                const isSelected = selectedPhase === label;
+                const opacity = selectedPhase && !isSelected ? '0.4' : '1';
+                legendHtml += `<div class="legend-item" style="opacity: ${opacity}; cursor: pointer;" onclick="selectPhase('${label}')">
+                    <span class="legend-dot" style="background: ${colors[i]}"></span>
+                    <span>${label} (${data[i]})</span>
+                </div>`;
+            });
+            if (selectedPhase) {
+                legendHtml += `<div class="legend-item" style="margin-top: 8px;">
+                    <a href="javascript:void(0)" onclick="clearPhaseSelection()" style="color: #0052D9; font-size: 12px;">清除筛选</a>
+                </div>`;
+            }
+            document.getElementById('phaseLegend').innerHTML = legendHtml;
+        }
+        
+        // 点击图例选择阶段
+        function selectPhase(phase) {
+            if (selectedPhase === phase) {
+                selectedPhase = '';
+            } else {
+                selectedPhase = phase;
+            }
+            document.getElementById('phaseFilter').value = selectedPhase;
+            
+            // 获取当前图表数据重新渲染图例
+            const phaseCounts = {};
+            phaseDetailData.forEach(item => {
+                const p = item.verifyStage || '未开始';
+                phaseCounts[p] = (phaseCounts[p] || 0) + 1;
+            });
+            const labels = Object.keys(phaseCounts);
+            const data = Object.values(phaseCounts);
+            const colors = labels.map(l => phaseColors[l] || '#999');
+            
+            updatePhaseLegend(labels, data, colors);
+            phasePage = 1;
+            updatePhaseDetail();
+        }
+        
+        // 清除阶段筛选
+        function clearPhaseSelection() {
+            selectedPhase = '';
+            document.getElementById('phaseFilter').value = '';
+            
+            const phaseCounts = {};
+            phaseDetailData.forEach(item => {
+                const p = item.verifyStage || '未开始';
+                phaseCounts[p] = (phaseCounts[p] || 0) + 1;
+            });
+            const labels = Object.keys(phaseCounts);
+            const data = Object.values(phaseCounts);
+            const colors = labels.map(l => phaseColors[l] || '#999');
+            
+            updatePhaseLegend(labels, data, colors);
+            phasePage = 1;
+            updatePhaseDetail();
+        }
+        
+        // 阶段详细筛选
+        function filterPhaseDetail() {
+            // 同步下拉框的值到 selectedPhase
+            selectedPhase = document.getElementById('phaseFilter').value;
+            
+            // 更新图例高亮
+            const phaseCounts = {};
+            phaseDetailData.forEach(item => {
+                const p = item.verifyStage || '未开始';
+                phaseCounts[p] = (phaseCounts[p] || 0) + 1;
+            });
+            const labels = Object.keys(phaseCounts);
+            const data = Object.values(phaseCounts);
+            const colors = labels.map(l => phaseColors[l] || '#999');
+            updatePhaseLegend(labels, data, colors);
+            
+            phasePage = 1;
+            updatePhaseDetail();
+        }
+        
+        // 更新阶段详细表格
+        function updatePhaseDetail() {
+            const phaseVal = selectedPhase || document.getElementById('phaseFilter').value;
+            const projectVal = document.getElementById('projectFilter').value;
+            const creatorVal = document.getElementById('creatorFilter').value;
+            
+            let filtered = phaseDetailData.filter(item => {
+                if (phaseVal && item.verifyStage !== phaseVal) return false;
+                if (projectVal && item.projectName !== projectVal) return false;
+                if (creatorVal && item.creator !== creatorVal) return false;
+                return true;
+            });
+            
+            phaseTotalPages = Math.ceil(filtered.length / phasePageSize) || 1;
+            if (phasePage > phaseTotalPages) phasePage = phaseTotalPages;
+            
+            const start = (phasePage - 1) * phasePageSize;
+            const pageData = filtered.slice(start, start + phasePageSize);
+            
+            let html = '';
+            pageData.forEach(item => {
+                const inProgress = item.needVerifyList.length;
+                const completed = item.completedVerifyList.length;
+                const total = inProgress + completed;
+                const color = phaseColors[item.verifyStage] || '#999';
+                const tagClass = statusColorMap[item.verifyStage] || 'blue';
+                
+                html += `<tr>
+                    <td>${item.projectName}</td>
+                    <td>${item.creator || '-'}</td>
+                    <td>${formatDateTime(item.startTime)}</td>
+                    <td><span class="status-tag ${tagClass}">${item.verifyStage}</span></td>
+                    <td>${total}</td>
+                    <td class="clickable" onclick="showResourceModal(${item.projectId}, 'inProgress')">${inProgress}</td>
+                    <td class="clickable" onclick="showResourceModal(${item.projectId}, 'completed')">${completed}</td>
+                </tr>`;
+            });
+            
+            document.getElementById('phaseDetailBody').innerHTML = html || 
+                '<tr><td colspan="7" style="text-align:center;padding:30px;color:#999;">暂无数据</td></tr>';
+            document.getElementById('phasePageInfo').textContent = `${phasePage}/${phaseTotalPages}`;
+        }
+        
+        // 阶段详细分页
+        function phasePageChange(delta) {
+            const newPage = phasePage + delta;
+            if (newPage >= 1 && newPage <= phaseTotalPages) {
+                phasePage = newPage;
+                updatePhaseDetail();
+            }
+        }
+        
+        // 更新资源核查时效表格
+        function updateResVerifyTable() {
+            let sorted = [...resVerifyData];
+            if (resVerifySortField) {
+                sorted.sort((a, b) => {
+                    const aVal = a[resVerifySortField] || 0;
+                    const bVal = b[resVerifySortField] || 0;
+                    return resVerifySortDir === 'asc' ? aVal - bVal : bVal - aVal;
+                });
+            }
+            
+            resVerifyTotalPages = Math.ceil(sorted.length / resVerifyPageSize) || 1;
+            if (resVerifyPage > resVerifyTotalPages) resVerifyPage = resVerifyTotalPages;
+            
+            const start = (resVerifyPage - 1) * resVerifyPageSize;
+            const pageData = sorted.slice(start, start + resVerifyPageSize);
+            
+            let html = '';
+            pageData.forEach(item => {
+                const tagClass = statusColorMap[item.verifyStage] || 'blue';
+                
+                // 时间格式化（分钟转小时）
+                const formatTime = (minutes) => {
+                    if (!minutes || minutes === 0) return '0h';
+                    const hours = Math.floor(minutes / 60);
+                    return hours + 'h';
+                };
+                
+                const planDisplay = item.planMinutes > 0 ? formatTime(item.planMinutes) : 
+                    (item.verifyStatus === '进行中' ? '<span class="in-progress">进行中</span>' : '0h');
+                const inventoryDisplay = item.inventoryMinutes > 0 ? formatTime(item.inventoryMinutes) : 
+                    (item.planMinutes > 0 && item.verifyStatus === '进行中' ? '<span class="in-progress">进行中</span>' : '0h');
+                const totalDisplay = item.totalMinutes > 0 ? formatTime(item.totalMinutes) : 
+                    (item.verifyStatus === '进行中' ? '计算中' : '0h');
+                
+                html += `<tr>
+                    <td>${item.projectName}</td>
+                    <td>${item.creator || '-'}</td>
+                    <td><span class="status-tag ${tagClass}">${item.verifyStage}</span></td>
+                    <td>${formatDateTime(item.startTime)}</td>
+                    <td>${planDisplay}</td>
+                    <td>${inventoryDisplay}</td>
+                    <td>${totalDisplay}</td>
+                    <td>${item.planRejectCount || 0}</td>
+                    <td>${item.inventoryRejectCount || 0}</td>
+                </tr>`;
+            });
+            
+            document.getElementById('resVerifyBody').innerHTML = html || 
+                '<tr><td colspan="9" style="text-align:center;padding:30px;color:#999;">暂无数据</td></tr>';
+            document.getElementById('resVerifyTotal').textContent = 
+                `共 ${resVerifyData.length} 条数据，第 ${resVerifyPage} / ${resVerifyTotalPages} 页`;
+            
+            // 更新排序样式
+            document.querySelectorAll('.data-table th.sortable').forEach(th => {
+                th.classList.remove('asc', 'desc');
+            });
+            const sortedTh = document.querySelector(`.data-table th[onclick*="${resVerifySortField}"]`);
+            if (sortedTh) sortedTh.classList.add(resVerifySortDir);
+        }
+        
+        // 排序资源核查时效
+        function sortResVerify(field) {
+            if (resVerifySortField === field) {
+                resVerifySortDir = resVerifySortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                resVerifySortField = field;
+                resVerifySortDir = 'desc';
+            }
+            resVerifyPage = 1;
+            updateResVerifyTable();
+        }
+        
+        // 资源核查时效分页
+        function resVerifyPageChange(action) {
+            if (action === 'first') resVerifyPage = 1;
+            else if (action === 'last') resVerifyPage = resVerifyTotalPages;
+            else {
+                const newPage = resVerifyPage + action;
+                if (newPage >= 1 && newPage <= resVerifyTotalPages) resVerifyPage = newPage;
+            }
+            updateResVerifyTable();
+        }
+        
+        // Tab切换
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector(`.tab[onclick*="${tab}"]`).classList.add('active');
+            document.getElementById(tab + 'Tab').classList.add('active');
+        }
+        
+        // 显示资源弹窗
+        function showResourceModal(projectId, type) {
+            const project = phaseDetailData.find(p => p.projectId === projectId);
+            if (!project) return;
+            
+            const list = type === 'inProgress' ? project.needVerifyList : project.completedVerifyList;
+            const title = type === 'inProgress' ? '进行中资源' : '已完成资源';
+            
+            document.getElementById('modalTitle').textContent = `${project.projectName} - ${title}`;
+            
+            let html = '<table class="data-table"><thead><tr><th>资源类型</th><th>负责人</th></tr></thead><tbody>';
+            if (list && list.length > 0) {
+                list.forEach(item => {
+                    const typeName = resTypeNameMap[item.res_type_code] || item.res_type_code || '-';
+                    html += `<tr><td>${typeName}</td><td>${item.current_stage_approver || '-'}</td></tr>`;
+                });
+            } else {
+                html += '<tr><td colspan="2" style="text-align:center;color:#999;">暂无数据</td></tr>';
+            }
+            html += '</tbody></table>';
+            
+            document.getElementById('modalBody').innerHTML = html;
+            document.getElementById('modalOverlay').classList.add('show');
+        }
+        
+        // 关闭弹窗
+        function closeModal(event) {
+            if (!event || event.target === document.getElementById('modalOverlay')) {
+                document.getElementById('modalOverlay').classList.remove('show');
+            }
+        }
+        
+        // 重置筛选
+        function resetFilters() {
+            document.getElementById('startDate').value = '2025-01-01';
+            document.getElementById('endDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('customerFilter').value = '';
+            document.getElementById('dataCenterFilter').value = '';
+            document.getElementById('statusFilter').value = '';
+            loadData();
+        }
+        
+        // 刷新数据
+        function refreshData() {
+            loadData();
+        }
+        
+        // 导出Excel
+        function exportResVerify() {
+            let csv = '\uFEFF项目名称,项目经理,项目状态,核查发起时间,规划耗时(分钟),库存耗时(分钟),总耗时(分钟),规划驳回次数,库存驳回次数\n';
+            resVerifyData.forEach(item => {
+                const total = item.planMinutes + item.inventoryMinutes;
+                csv += `"${item.projectName}","${item.creator || ''}","${item.verifyStage}","${formatDateTime(item.startTime)}",${item.planMinutes},${item.inventoryMinutes},${total},${item.planRejectCount || 0},${item.inventoryRejectCount || 0}\n`;
+            });
+            downloadCSV(csv, '资源核查时效.csv');
+        }
+        
+        function downloadCSV(content, filename) {
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // 格式化日期
+        function formatDateTime(dateStr) {
+            if (!dateStr) return '-';
+            const date = new Date(dateStr);
+            if (isNaN(date.getTime())) return '-';
+            return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')} ${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}:${String(date.getSeconds()).padStart(2,'0')}`;
+        }
+        
+        // UI辅助函数
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+        function showMainContent() {
+            document.getElementById('mainContent').style.display = 'block';
+        }
+        function showError(msg) {
+            document.getElementById('errorContainer').innerHTML = `<div class="error-msg">${msg}</div>`;
+        }
+        function hideError() {
+            document.getElementById('errorContainer').innerHTML = '';
+        }
+    </script>
+</body>
+</html>

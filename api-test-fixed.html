@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API调试页面 - 修复版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #F5F5F5;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { margin-bottom: 20px; }
+        .header h1 { color: #333; font-size: 24px; }
+        .header p { color: #999; font-size: 14px; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .card h2 { color: #333; margin-bottom: 15px; }
+        .token-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #E8F4FF;
+            border-radius: 4px;
+        }
+        .token-section label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .token-section input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .token-section input[readonly] {
+            background: #f0f0f0;
+        }
+        button {
+            padding: 10px 20px;
+            background: #0052D9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #003BB5; }
+        button.secondary { background: white; color: #0052D9; border: 1px solid #0052D9; }
+        button.secondary:hover { background: #E8F4FF; }
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #F5F5F5;
+            border-radius: 4px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .result pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-size: 12px;
+            color: #333;
+            font-family: 'Courier New', monospace;
+        }
+        .success { color: #00A870; font-weight: bold; }
+        .error { color: #E34D59; font-weight: bold; }
+        .info { color: #0052D9; font-weight: bold; }
+        .loading {
+            display: inline-block;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .copy-btn {
+            padding: 5px 10px;
+            font-size: 12px;
+            background: #ED7B2F;
+        }
+        .curl-section {
+            margin-top: 15px;
+            padding: 15px;
+            background: #FFF2E8;
+            border-radius: 4px;
+        }
+        .curl-section h3 {
+            color: #ED7B2F;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .curl-section pre {
+            background: #f9f9f9;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔧 API调试页面 - 修复版</h1>
+            <p>测试项目时效数据统计看板的API接口（支持file://协议）</p>
+        </div>
+
+        <div class="card">
+            <h2>Token配置</h2>
+            <div class="token-section">
+                <label>NOC-API Access-Token（生产环境）:</label>
+                <input type="text" id="nocapiToken" value="1577105561a832b4beb6791ab9ee7e8d" readonly>
+                <label>NOC Access-Token（需要填写）:</label>
+                <input type="text" id="nocToken" placeholder="请输入NOC服务的access_token">
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>API接口测试</h2>
+            <button onclick="testProjectList()">获取项目列表</button>
+            <button onclick="testResVerifyLog()">获取资源核查日志</button>
+            <button onclick="generateCurlProjectList()" class="secondary copy-btn">生成curl命令（项目列表）</button>
+            <button onclick="generateCurlResVerifyLog()" class="secondary copy-btn">生成curl命令（资源日志）</button>
+
+            <div class="result" id="result">
+                <div class="info">💡 点击上方按钮测试API接口，或使用curl命令直接测试</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>cURL命令参考</h2>
+            <div class="curl-section" id="curlSection">
+                <h3>获取项目列表</h3>
+                <pre>curl -X POST "https://nocapi.inner.sdns.ksyun.com/nocapi/interface/project_management/query_list_by_page" ^
+  -H "Content-Type: application/json" ^
+  -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d" ^
+  -d "{\"page\":1,\"page_size\":20}"</pre>
+
+                <h3 style="margin-top: 20px;">获取资源核查日志</h3>
+                <pre>curl -X GET "https://nocapi.inner.sdns.ksyun.com/nocapi/interface/project_management/query_res_verify_log" ^
+  -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d"</pre>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>使用说明</h2>
+            <div style="line-height: 1.8; color: #666;">
+                <p><strong>方案一：使用cURL命令（推荐）</strong></p>
+                <p>1. 打开命令提示符（CMD）或PowerShell</p>
+                <p>2. 复制上方cURL命令并粘贴执行</p>
+                <p>3. 查看返回的JSON数据</p>
+                
+                <p style="margin-top: 15px;"><strong>方案二：使用Postman或类似工具</strong></p>
+                <p>1. 下载安装 Postman: https://www.postman.com/downloads/</p>
+                <p>2. 创建新请求</p>
+                <p>3. 设置URL和Headers</p>
+                <p>4. 发送请求查看结果</p>
+
+                <p style="margin-top: 15px;"><strong>方案三：修复CORS后使用浏览器</strong></p>
+                <p>1. 需要启动HTTP服务器（解决file://协议的限制）</p>
+                <p>2. 或配置浏览器允许跨域请求（不推荐）</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API配置
+        const API_BASE = 'https://nocapi.inner.sdns.ksyun.com/nocapi';
+        const NOC_BASE = 'https://noc.ksyun.com';
+
+        // 显示结果
+        function showResult(html, isLoading = false) {
+            const result = document.getElementById('result');
+            if (isLoading) {
+                result.innerHTML = '<div class="info"><span class="loading">🔄</span> 正在请求...</div>';
+            } else {
+                result.innerHTML = html;
+            }
+        }
+
+        // 获取项目列表 - 使用JSONP方式避免CORS
+        async function testProjectList() {
+            showResult('', true);
+
+            // 显示curl命令建议
+            const curlCommand = `curl -X POST "${API_BASE}/interface/project_management/query_list_by_page" -H "Content-Type: application/json" -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d" -d "{\\"page\\":1,\\"page_size\\":20}"`;
+
+            let html = `
+                <div class="error">⚠️ file://协议无法直接访问HTTP接口（CORS限制）</div>
+                <div class="info" style="margin-top: 10px;">💡 请使用以下方式测试：</div>
+                
+                <h3 style="margin: 15px 0 10px 0; color: #ED7B2F;">方式一：使用cURL命令</h3>
+                <pre style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 11px;">${curlCommand}</pre>
+                <button onclick="copyToClipboard('${curlCommand.replace(/\n/g, '\\\\n')}')" class="copy-btn" style="margin-top: 10px;">复制命令</button>
+                
+                <h3 style="margin: 20px 0 10px 0; color: #ED7B2F;">方式二：使用Postman</h3>
+                <div style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 12px;">
+                    URL: ${API_BASE}/interface/project_management/query_list_by_page<br>
+                    Method: POST<br>
+                    Headers:<br>
+                    &nbsp;&nbsp;Content-Type: application/json<br>
+                    &nbsp;&nbsp;Access-Token: 1577105561a832b4beb6791ab9ee7e8d<br>
+                    Body: { "page": 1, "page_size": 20 }
+                </div>
+            `;
+
+            // 尝试使用fetch（会失败但显示正确信息）
+            try {
+                const response = await fetch(`${API_BASE}/interface/project_management/query_list_by_page`, {
+                    method: 'POST',
+                    mode: 'cors',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Access-Token': '1577105561a832b4beb6791ab9ee7e8d'
+                    },
+                    body: JSON.stringify({
+                        page: 1,
+                        page_size: 20
+                    })
+                });
+
+                const data = await response.json();
+                html = `<div class="success">✓ 成功获取项目列表</div><pre>${JSON.stringify(data, null, 2)}</pre>`;
+            } catch (error) {
+                console.error('预期错误:', error);
+            }
+
+            showResult(html);
+        }
+
+        // 获取资源核查日志
+        async function testResVerifyLog() {
+            showResult('', true);
+
+            const curlCommand = `curl -X GET "${API_BASE}/interface/project_management/query_res_verify_log" -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d"`;
+
+            let html = `
+                <div class="error">⚠️ file://协议无法直接访问HTTP接口（CORS限制）</div>
+                <div class="info" style="margin-top: 10px;">💡 请使用以下方式测试：</div>
+                
+                <h3 style="margin: 15px 0 10px 0; color: #ED7B2F;">方式一：使用cURL命令</h3>
+                <pre style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 11px;">${curlCommand}</pre>
+                <button onclick="copyToClipboard('${curlCommand.replace(/\n/g, '\\\\n')}')" class="copy-btn" style="margin-top: 10px;">复制命令</button>
+                
+                <h3 style="margin: 20px 0 10px 0; color: #ED7B2F;">方式二：使用Postman</h3>
+                <div style="background: #f9f9f9; padding: 10px; border-radius: 4px; font-size: 12px;">
+                    URL: ${API_BASE}/interface/project_management/query_res_verify_log<br>
+                    Method: GET<br>
+                    Headers:<br>
+                    &nbsp;&nbsp;Access-Token: 1577105561a832b4beb6791ab9ee7e8d
+                </div>
+            `;
+
+            try {
+                const response = await fetch(`${API_BASE}/interface/project_management/query_res_verify_log`, {
+                    method: 'GET',
+                    mode: 'cors',
+                    headers: {
+                        'Access-Token': '1577105561a832b4beb6791ab9ee7e8d'
+                    }
+                });
+
+                const data = await response.json();
+                html = `<div class="success">✓ 成功获取资源核查日志</div><pre>${JSON.stringify(data, null, 2)}</pre>`;
+            } catch (error) {
+                console.error('预期错误:', error);
+            }
+
+            showResult(html);
+        }
+
+        // 生成curl命令
+        function generateCurlProjectList() {
+            const curlCmd = `curl -X POST "${API_BASE}/interface/project_management/query_list_by_page" -H "Content-Type: application/json" -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d" -d "{\\"page\\":1,\\"page_size\\":20}"`;
+            copyToClipboard(curlCmd);
+            alert('curl命令已复制到剪贴板！');
+        }
+
+        function generateCurlResVerifyLog() {
+            const curlCmd = `curl -X GET "${API_BASE}/interface/project_management/query_res_verify_log" -H "Access-Token: 1577105561a832b4beb6791ab9ee7e8d"`;
+            copyToClipboard(curlCmd);
+            alert('curl命令已复制到剪贴板！');
+        }
+
+        // 复制到剪贴板
+        function copyToClipboard(text) {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text).then(() => {
+                    console.log('复制成功');
+                }).catch(err => {
+                    console.error('复制失败:', err);
+                    fallbackCopy(text);
+                });
+            } else {
+                fallbackCopy(text);
+            }
+        }
+
+        function fallbackCopy(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                console.log('复制成功（降级方式）');
+            } catch (err) {
+                console.error('复制失败:', err);
+            }
+            document.body.removeChild(textArea);
+        }
+    </script>
+</body>
+</html>
